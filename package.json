@@ -1,0 +1,10 @@
+{
+  "name": "private-fitbit-mcp",
+  "private": true,
+  "type": "module",
+  "engines": { "node": "22.x" },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "1.29.0",
+    "google-health-mcp-unofficial": "0.7.8"
+  }
+}
