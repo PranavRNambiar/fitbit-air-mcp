@@ -41,26 +41,34 @@ async function fetchClientMetadata(clientId) {
   const timer = setTimeout(() => ctrl.abort(), 5000);
   try {
     const r = await fetch(clientId, { signal: ctrl.signal, redirect: 'error', headers: { Accept: 'application/json' } });
-    if (!r.ok) return null;
+    if (!r.ok) return reject(`metadata document fetch returned HTTP ${r.status}`, clientId);
     const text = await r.text();
-    if (text.length > 20000) return null;
+    if (text.length > 20000) return reject('metadata document too large', clientId);
     const doc = JSON.parse(text);
-    if (doc.client_id !== clientId || !Array.isArray(doc.redirect_uris)) return null;
+    if (doc.client_id !== clientId) return reject('metadata document client_id does not match its URL', clientId);
+    if (!Array.isArray(doc.redirect_uris)) return reject('metadata document has no redirect_uris', clientId);
     const method = doc.token_endpoint_auth_method || 'none';
-    if (method !== 'none') return null; // a metadata-document client cannot hold a secret we issued
+    if (method !== 'none') return reject(`metadata document uses unsupported auth method ${method}`, clientId);
     return { id: clientId, redirect_uris: doc.redirect_uris, name: doc.client_name || new URL(clientId).host, method };
-  } catch {
-    return null;
+  } catch (e) {
+    return reject(`metadata document fetch failed: ${e?.name || 'Error'} ${e?.message || ''}`, clientId);
   } finally {
     clearTimeout(timer);
   }
 }
 
+// Logs why a client was refused. Only a short prefix of the client id is logged.
+function reject(reason, clientId) {
+  console.warn(`[oauth] client rejected: ${reason} (client_id ${String(clientId ?? '').slice(0, 80)})`);
+  return null;
+}
+
 async function resolveClient(clientId) {
-  if (typeof clientId !== 'string' || !clientId) return null;
+  if (typeof clientId !== 'string' || !clientId) return reject('missing client_id', clientId);
   if (clientId.startsWith('https://')) return fetchClientMetadata(clientId);
   const p = verify(clientId, 'client');
-  return p && { id: clientId, redirect_uris: p.ru, name: p.n || 'MCP client', method: p.m };
+  if (!p) return reject('client_id is not a valid registration from this server', clientId);
+  return { id: clientId, redirect_uris: p.ru, name: p.n || 'MCP client', method: p.m };
 }
 
 function protectedResourceMetadata(req, res) {
@@ -86,7 +94,9 @@ function authorizationServerMetadata(req, res) {
     code_challenge_methods_supported: ['S256'],
     token_endpoint_auth_methods_supported: AUTH_METHODS,
     scopes_supported: [SCOPE],
-    client_id_metadata_document_supported: true,
+    // Not advertised: clients then use dynamic client registration (/register).
+    // URL client ids are still accepted if a client sends one anyway.
+    client_id_metadata_document_supported: false,
     authorization_response_iss_parameter_supported: true
   });
 }
