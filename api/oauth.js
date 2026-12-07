@@ -135,11 +135,13 @@ function register(req, res) {
   json(res, 201, out);
 }
 
-function page(res, status, title, inner) {
+// formOrigin: where the approved login redirects to. Browsers apply form-action to
+// redirects that follow a form submission, so it must be allowed explicitly.
+function page(res, status, title, inner, formOrigin) {
   res.setHeader('Content-Type', 'text/html; charset=utf-8');
   res.setHeader('Cache-Control', 'no-store');
   res.setHeader('X-Frame-Options', 'DENY');
-  res.setHeader('Content-Security-Policy', "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'");
+  res.setHeader('Content-Security-Policy', `default-src 'none'; style-src 'unsafe-inline'; form-action 'self'${formOrigin ? ' ' + formOrigin : ''}; frame-ancestors 'none'`);
   res.setHeader('Referrer-Policy', 'no-referrer');
   res.status(status).send(`<!DOCTYPE html><html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(title)}</title>
@@ -202,7 +204,8 @@ async function authorize(req, res) {
 ${error}<form method="post" action="/authorize">${hidden}
 <label for="pw">Owner key</label><input id="pw" type="password" name="password" autocomplete="current-password" required autofocus>
 <button type="submit" name="decision" value="allow">Allow access</button></form>
-<form method="post" action="/authorize">${hidden}<button type="submit" name="decision" value="deny" style="background:#eee;color:#1a1a1a">Deny</button></form>`);
+<form method="post" action="/authorize">${hidden}<button type="submit" name="decision" value="deny" style="background:#eee;color:#1a1a1a">Deny</button></form>`,
+    new URL(redirectUri).origin);
 }
 
 function clientCredentials(req) {
